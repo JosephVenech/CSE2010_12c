@@ -1,11 +1,11 @@
 /*
 
   Authors (group members): Joseph Venech, Avery Haughwout, Christopher Blackwell
-  Email addresses of group members:
-  Group name: 12C (Maybe make it smth cool later idk)
+  Email addresses of group members: jvenech2025@my.fit.edu, ahaughwout2024@my.fit.edu, cblackwell2025@my.fit.edu
+  Group name: 12C
 
   Course: CSE 2010
-  Section:3:30
+  Section: 3:30pm
 
   Description:
     SmartWord uses a Trie data structure to store English words.
@@ -19,38 +19,36 @@ import java.io.FileReader;
 import java.io.IOException;
 public class SmartWord {
 
+    //Reusable array for guesses
     String[] guesses = new String[3];
 
     // Trie node
     private static class TrieNode {
-        char letter;
 
-        TrieNode firstChild;
-        TrieNode nextSibling;
+        //Each index corresponds to a letter from 'a' to 'z'
+        //child nodes accessed in O(1) time
+        TrieNode[] children = new TrieNode[26];
 
         boolean isWord;
         String word;
         int frequency;
 
+        //Three highest-ranked words
         TrieNode best1;
         TrieNode best2;
         TrieNode best3;
-
-        TrieNode(char letter) {
-            this.letter = letter;
-        }
     }
-
+    private TrieNode currentNode;
     private TrieNode root;
-
-    // Current word being typed
-    private StringBuilder currentWord = new StringBuilder();
 
     // Initialize SmartWord with words.txt
     public SmartWord(String wordFile) {
 
-        root = new TrieNode('\0');
+        root = new TrieNode();
 
+        currentNode = root;
+
+        //Reads file one line at a time
         try (BufferedReader br = new BufferedReader(new FileReader(wordFile))) {
 
             String line;
@@ -60,7 +58,7 @@ public class SmartWord {
                 String word = normalize(line.trim());
 
                 if (!word.isEmpty()) {
-                    insert(word, false);
+                    insert(word, 0);
                 }
             }
 
@@ -86,48 +84,29 @@ public class SmartWord {
         return result.toString();
     }
 
-    // Find a child node
-    private TrieNode findChild(TrieNode node, char c) {
 
-        TrieNode child = node.firstChild;
-
-        while (child != null) {
-
-            if (child.letter == c) {
-                return child;
-            }
-
-            child = child.nextSibling;
-        }
-
-        return null;
-    }
-
-    // Get or create a child node
+    // Get or create a child node if necessary
     private TrieNode getChild(TrieNode node, char c) {
 
-        TrieNode child = findChild(node, c);
+        int index = c - 'a';
 
-        if (child != null) {
-            return child;
+        if (node.children[index] == null) {
+            node.children[index] = new TrieNode();
         }
 
-        TrieNode newNode = new TrieNode(c);
-
-        newNode.nextSibling = node.firstChild;
-        node.firstChild = newNode;
-
-        return newNode;
+        return node.children[index];
     }
 
-    // Insert a word into the Trie
-    private void insert(String word, boolean updateFrequency) {
+    // Insert a word into the Trie or increases word's frequency
+    private void insert(String word, int frequencyIncrease) {
 
+        //Stores visited nodes
         TrieNode[] path = new TrieNode[word.length() + 1];
 
         TrieNode current = root;
         path[0] = root;
 
+        //traverse the word
         for (int i = 0; i < word.length(); i++) {
 
             current = getChild(current, word.charAt(i));
@@ -135,42 +114,46 @@ public class SmartWord {
         }
 
         if (!current.isWord) {
-
+            //initialize a newly discovered word
             current.isWord = true;
             current.word = word;
-            current.frequency = 1;
 
-        } else if (updateFrequency) {
+            //Ensure every new word has a minimum frequency of 1
+            current.frequency = Math.max(1, frequencyIncrease);
 
-            current.frequency++;
+        } else {
+            //Increase the frequency of an existing word
+            current.frequency += frequencyIncrease;
         }
 
         // Update predictions along the path
         for (int i = word.length(); i >= 0; i--) {
-            updateBest(path[i]);
+            updateBest(path[i], current);
         }
     }
 
     // Compare two candidate words
+    //Higher frequencies recieve priority then alphateical order
     private boolean better(TrieNode a, TrieNode b) {
 
         if (a == null) return false;
         if (b == null) return true;
-
+        //prioritize words with higher frequency
         if (a.frequency != b.frequency) {
             return a.frequency > b.frequency;
         }
 
+        //Break ties with alphabetical order
         return a.word.compareTo(b.word) < 0;
     }
 
-    // Add a candidate to the top three
+    // Add a candidate to the top three predictions
     private void offer(TrieNode node, TrieNode candidate) {
 
         if (candidate == null) return;
 
         if (better(candidate, node.best1)) {
-
+            //shift the existing predictions down
             node.best3 = node.best2;
             node.best2 = node.best1;
             node.best1 = candidate;
@@ -186,47 +169,43 @@ public class SmartWord {
         }
     }
 
-    // Update the three best words beneath a node
-    private void updateBest(TrieNode node) {
+    // Update the top three predictions
+    private void updateBest(TrieNode node, TrieNode candidate) {
+        //Preserve the existing predictions
+        TrieNode first = node.best1;
+        TrieNode second = node.best2;
+        TrieNode third = node.best3;
 
+        // Remove the candidate from its previous position
         node.best1 = null;
         node.best2 = null;
         node.best3 = null;
 
-        if (node.isWord) {
-            offer(node, node);
-        }
+        // reinsert previous predictions, excluding the updated candidate
+        if (first != candidate) offer(node, first);
+        if (second != candidate) offer(node, second);
+        if (third != candidate) offer(node, third);
 
-        TrieNode child = node.firstChild;
-
-        while (child != null) {
-
-            offer(node, child.best1);
-            offer(node, child.best2);
-            offer(node, child.best3);
-
-            child = child.nextSibling;
-        }
+        // Insert the updated candidate
+        offer(node, candidate);
     }
 
-    // Find the node corresponding to a prefix
-    private TrieNode findPrefix(String prefix) {
+    //Process message by separating it into words, nomralizing, and updating frequencies
+    private void processLine(String line) {
+        //Separate words using whitespace
+        String[] words = line.trim().split("\\s+");
 
-        TrieNode current = root;
+        for (String originalWord : words) {
 
-        for (int i = 0; i < prefix.length(); i++) {
-
-            current = findChild(current, prefix.charAt(i));
-
-            if (current == null) {
-                return null;
+            String word = normalize(originalWord);
+            //Ignore tokens that contain no English letters
+            if (!word.isEmpty()) {
+                insert(word, 1);
             }
         }
-
-        return current;
     }
 
-    // Process old messages
+    // Learn from old vocabulary and word frequenices
     public void processOldMessages(String oldMessageFile) {
 
         try (BufferedReader br =
@@ -235,31 +214,7 @@ public class SmartWord {
             String line;
 
             while ((line = br.readLine()) != null) {
-
-                StringBuilder word = new StringBuilder();
-
-                for (int i = 0; i < line.length(); i++) {
-
-                    char c = Character.toLowerCase(line.charAt(i));
-
-                    if (c >= 'a' && c <= 'z') {
-
-                        word.append(c);
-
-                    } else {
-
-                        if (word.length() > 0) {
-
-                            insert(word.toString(), true);
-                            word.setLength(0);
-                        }
-                    }
-                }
-
-                // Process final word on the line
-                if (word.length() > 0) {
-                    insert(word.toString(), true);
-                }
+                processLine(line);
             }
 
         } catch (IOException e) {
@@ -268,53 +223,60 @@ public class SmartWord {
     }
 
     // Generate three guesses
+    //O(1) time per letter
     public String[] guess(
             char letter,
             int letterPosition,
             int wordPosition) {
 
-        // Beginning of a new word
+        // Reset traversal at the beginning of each new word
         if (letterPosition == 0) {
-            currentWord.setLength(0);
+            currentNode = root;
         }
 
         char c = Character.toLowerCase(letter);
 
+        //Continue traversal from the previous prefix node
         if (c >= 'a' && c <= 'z') {
-            currentWord.append(c);
+
+            if (currentNode != null) {
+                currentNode = currentNode.children[c - 'a'];
+            }
         }
 
         // Clear previous guesses
-        for (int i = 0; i < 3; i++) {
-            guesses[i] = null;
-        }
+        guesses[0] = null;
+        guesses[1] = null;
+        guesses[2] = null;
 
-        TrieNode node = findPrefix(currentWord.toString());
-
-        if (node == null) {
+        //No know words match current prefix
+        if (currentNode == null) {
             return guesses;
         }
 
-        if (node.best1 != null) {
-            guesses[0] = node.best1.word;
+        //Retrieve predictions without searching descendants
+        if (currentNode.best1 != null) {
+            guesses[0] = currentNode.best1.word;
         }
 
-        if (node.best2 != null) {
-            guesses[1] = node.best2.word;
+        if (currentNode.best2 != null) {
+            guesses[1] = currentNode.best2.word;
         }
 
-        if (node.best3 != null) {
-            guesses[2] = node.best3.word;
+        if (currentNode.best3 != null) {
+            guesses[2] = currentNode.best3.word;
         }
 
         return guesses;
     }
 
-    // Process feedback
+    // Learn from successful and unsuccessful predictions\
+    // Correct word recieve frequecy increase of 1 after successful prediction and 2 after unseccessful prediction
+    // This gives missed words a greater chance to appear in future predictions
     public void feedback(
             boolean isCorrectGuess,
             String correctWord) {
-
+        //ignore feedback with a correct word
         if (correctWord == null) {
             return;
         }
@@ -322,7 +284,8 @@ public class SmartWord {
         String word = normalize(correctWord);
 
         if (!word.isEmpty()) {
-            insert(word, true);
+            //Give great weight to words not predicted.
+            insert(word, isCorrectGuess ? 1 : 4);
         }
     }
 }
