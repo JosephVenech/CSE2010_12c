@@ -1,8 +1,8 @@
 /*
 
   Authors (group members): Joseph Venech, Avery Haughwout, Christopher Blackwell
-  Email addresses of group members:
-  Group name: 12C (Maybe make it smth cool later idk)
+  Email addresses of group members: ahaughwout2024@my.fit.edu, [ADD EMAILSSSSS]
+  Group name: 12C
 
   Course: CSE 2010
   Section:3:30
@@ -12,6 +12,10 @@
     It learns word frequencies from old messages and predicts
     the three most frequently used words matching a typed prefix.
     The Trie maintains the three best predictions at each node.
+
+  COMMENTS:
+    Line 93: is it necessary to have separate findChild and getChild methods? -A
+    144-156 could use comments from the og author - I have no idea whats happening there -A
 */
 
 import java.io.BufferedReader;
@@ -46,7 +50,7 @@ public class SmartWord {
     // Current word being typed
     private StringBuilder currentWord = new StringBuilder();
 
-    // Initialize SmartWord with words.txt
+    // Initialize SmartWord with words.txt (which stores all 'existant' words)
     public SmartWord(String wordFile) {
 
         root = new TrieNode('\0');
@@ -54,7 +58,7 @@ public class SmartWord {
         try (BufferedReader br = new BufferedReader(new FileReader(wordFile))) {
 
             String line;
-
+            //Reads all words from wordFile and stores them 
             while ((line = br.readLine()) != null) {
 
                 String word = normalize(line.trim());
@@ -73,7 +77,7 @@ public class SmartWord {
     private String normalize(String input) {
 
         StringBuilder result = new StringBuilder();
-
+      
         for (int i = 0; i < input.length(); i++) {
 
             char c = Character.toLowerCase(input.charAt(i));
@@ -87,7 +91,7 @@ public class SmartWord {
     }
 
     // Find a child node
-    private TrieNode findChild(TrieNode node, char c) {
+    /*private TrieNode findChild(TrieNode node, char c) {
 
         TrieNode child = node.firstChild;
 
@@ -101,16 +105,22 @@ public class SmartWord {
         }
 
         return null;
-    }
+    }*/
 
     // Get or create a child node
     private TrieNode getChild(TrieNode node, char c) {
 
-        TrieNode child = findChild(node, c);
+        TrieNode child = node.firstChild;
 
-        if (child != null) {
-            return child;
+        while (child != null) {
+
+            if (child.letter == c) {
+                return child;
+            }
+
+            child = child.nextSibling;
         }
+        //The Loop exits and, since the search failed, a new node is created
 
         TrieNode newNode = new TrieNode(c);
 
@@ -120,16 +130,18 @@ public class SmartWord {
         return newNode;
     }
 
-    // Insert a word into the Trie
+    // Insert a word into the Trie:
+    // word: the word to be added into the trie
+    // updateFrequency: upticks the number of times this word is seen; this is important for guessing the word from a word sectoin
     private void insert(String word, boolean updateFrequency) {
 
-        TrieNode[] path = new TrieNode[word.length() + 1];
+        TrieNode[] path = new TrieNode[word.length() + 1]; //begins to store the word as a series of trieNodes (each of which holding 1 letter)
 
         TrieNode current = root;
         path[0] = root;
 
         for (int i = 0; i < word.length(); i++) {
-
+            //populates path along a length of the Trie for each letter of the word (this stores a lot of data..)
             current = getChild(current, word.charAt(i));
             path[i + 1] = current;
         }
@@ -139,7 +151,7 @@ public class SmartWord {
             current.isWord = true;
             current.word = word;
             current.frequency = 1;
-
+ 
         } else if (updateFrequency) {
 
             current.frequency++;
@@ -152,6 +164,7 @@ public class SmartWord {
     }
 
     // Compare two candidate words
+    // True: a is the superior || False: b is the superior
     private boolean better(TrieNode a, TrieNode b) {
 
         if (a == null) return false;
@@ -242,6 +255,7 @@ public class SmartWord {
 
                     char c = Character.toLowerCase(line.charAt(i));
 
+                    //Ensures that the letter is a lowercase member of the latin alphabet
                     if (c >= 'a' && c <= 'z') {
 
                         word.append(c);
@@ -249,7 +263,7 @@ public class SmartWord {
                     } else {
 
                         if (word.length() > 0) {
-
+                            //Adds the word to the Trie!
                             insert(word.toString(), true);
                             word.setLength(0);
                         }
@@ -288,7 +302,7 @@ public class SmartWord {
         for (int i = 0; i < 3; i++) {
             guesses[i] = null;
         }
-
+        //finds the prefix portion of the current word
         TrieNode node = findPrefix(currentWord.toString());
 
         if (node == null) {
